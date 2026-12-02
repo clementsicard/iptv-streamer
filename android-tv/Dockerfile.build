@@ -1,5 +1,6 @@
 # Builds a sideloadable Android TV APK without installing Android Studio locally.
-FROM eclipse-temurin:17-jdk-jammy AS builder
+# Android SDK's Linux aapt2/build-tools are x86_64-only, so pin linux/amd64 (runs via Rosetta on Apple Silicon).
+FROM --platform=linux/amd64 eclipse-temurin:17-jdk-jammy AS builder
 
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_HOME=/opt/android-sdk
