@@ -1,0 +1,14 @@
+node_modules/
+dist/
+/data/
+.env
+.pnpm-store/
+.DS_Store
+*.log
+*.apk
+*.tsbuildinfo
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties
+android-tv/.idea/

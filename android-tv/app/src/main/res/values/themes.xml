@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TunerTV" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B0C0F</item>
+        <item name="android:colorPrimary">#E5A93C</item>
+    </style>
+</resources>

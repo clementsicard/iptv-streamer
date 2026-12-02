@@ -1,0 +1,15 @@
+services:
+  tuner:
+    build: .
+    container_name: iptv-tuner
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8090"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./data:/data
