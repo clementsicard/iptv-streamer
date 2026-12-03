@@ -21,6 +21,16 @@ const app = Fastify({
   },
 });
 
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  const str = typeof body === 'string' ? body : body.toString('utf8');
+  if (!str || !str.trim()) return done(null, {});
+  try {
+    done(null, JSON.parse(str));
+  } catch (err) {
+    done(err as Error, undefined);
+  }
+});
+
 await app.register(cors, {
   origin: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
