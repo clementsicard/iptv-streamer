@@ -2,7 +2,7 @@
 
 FROM node:22-bookworm-slim AS web-builder
 WORKDIR /app/web
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@8.15.9 --activate
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
@@ -10,7 +10,7 @@ RUN pnpm build
 
 FROM node:22-bookworm-slim AS server-builder
 WORKDIR /app/server
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@8.15.9 --activate
 COPY server/package.json server/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY server/ ./
