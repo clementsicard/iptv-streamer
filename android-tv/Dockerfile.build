@@ -28,7 +28,9 @@ RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools \
 WORKDIR /workspace
 COPY . .
 
-RUN gradle --no-daemon assembleDebug
+RUN --mount=type=cache,target=/root/.gradle \
+    --mount=type=cache,target=/root/.android \
+    gradle --no-daemon assembleDebug
 
 FROM scratch AS export
 COPY --from=builder /workspace/app/build/outputs/apk/debug/app-debug.apk /tuner-android-tv.apk

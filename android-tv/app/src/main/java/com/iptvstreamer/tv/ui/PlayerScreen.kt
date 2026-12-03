@@ -3,14 +3,22 @@ package com.iptvstreamer.tv.ui
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,8 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -55,12 +66,17 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     var showOsd by remember { mutableStateOf(true) }
+    var osdInteractionNonce by remember { mutableIntStateOf(0) }
     var isBuffering by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+
+    val rootFocusRequester = remember { FocusRequester() }
+    val primaryOsdFocusRequester = remember { FocusRequester() }
+    val retryFocusRequester = remember { FocusRequester() }
 
     val exoPlayer = remember(httpClient) {
         val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
@@ -99,6 +115,7 @@ fun PlayerScreen(
         isBuffering = true
         errorMsg = null
         showOsd = true
+        osdInteractionNonce++
         val mediaItem = MediaItem.fromUri(request.streamUrl)
         exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
@@ -108,10 +125,22 @@ fun PlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
-    // Auto-hide OSD after 5s while playing
-    LaunchedEffect(showOsd, isPlaying) {
+    // Keep focus anchored on either the OSD buttons, error Retry button, or root Box so remote keys ALWAYS fire
+    LaunchedEffect(showOsd, errorMsg) {
+        delay(60)
+        runCatching {
+            when {
+                errorMsg != null -> retryFocusRequester.requestFocus()
+                showOsd -> primaryOsdFocusRequester.requestFocus()
+                else -> rootFocusRequester.requestFocus()
+            }
+        }
+    }
+
+    // Auto-hide OSD after 6s of inactivity while playing
+    LaunchedEffect(showOsd, isPlaying, osdInteractionNonce, errorMsg) {
         if (showOsd && isPlaying && errorMsg == null) {
-            delay(5000)
+            delay(6000)
             showOsd = false
         }
     }
@@ -141,34 +170,56 @@ fun PlayerScreen(
         }
     }
 
+    val hasQueue = request.kind == "live" && request.channelQueue.size > 1
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(rootFocusRequester)
+            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                when (keyEvent.nativeKeyEvent.keyCode) {
+                val code = keyEvent.nativeKeyEvent.keyCode
+
+                if (showOsd) {
+                    osdInteractionNonce++
+                }
+
+                when (code) {
                     KeyEvent.KEYCODE_CHANNEL_UP -> {
-                        if (request.kind == "live") {
+                        if (hasQueue) {
                             onZap(-1)
                             true
                         } else false
                     }
                     KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                        if (request.kind == "live") {
+                        if (hasQueue) {
                             onZap(1)
-                            true
-                        } else false
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (!showOsd && request.kind == "live") {
-                            onZap(-1)
                             true
                         } else false
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (!showOsd && request.kind == "live") {
-                            onZap(1)
+                        if (!showOsd && errorMsg == null) {
+                            showOsd = true
+                            osdInteractionNonce++
+                            true
+                        } else false
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (showOsd && errorMsg == null) {
+                            showOsd = false
+                            true
+                        } else false
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_INFO,
+                    KeyEvent.KEYCODE_MENU -> {
+                        if (!showOsd && errorMsg == null) {
+                            showOsd = true
+                            osdInteractionNonce++
                             true
                         } else false
                     }
@@ -176,6 +227,7 @@ fun PlayerScreen(
                         if (!showOsd && request.kind != "live") {
                             exoPlayer.seekTo((exoPlayer.currentPosition - 15_000L).coerceAtLeast(0L))
                             showOsd = true
+                            osdInteractionNonce++
                             true
                         } else false
                     }
@@ -183,18 +235,26 @@ fun PlayerScreen(
                         if (!showOsd && request.kind != "live") {
                             exoPlayer.seekTo(exoPlayer.currentPosition + 15_000L)
                             showOsd = true
-                            true
-                        } else false
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                        if (!showOsd) {
-                            showOsd = true
+                            osdInteractionNonce++
                             true
                         } else false
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         showOsd = true
+                        osdInteractionNonce++
+                        true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        exoPlayer.play()
+                        showOsd = true
+                        osdInteractionNonce++
+                        true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        exoPlayer.pause()
+                        showOsd = true
+                        osdInteractionNonce++
                         true
                     }
                     else -> false
@@ -205,6 +265,8 @@ fun PlayerScreen(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     player = exoPlayer
                     keepScreenOn = true
                 }
@@ -222,7 +284,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xCC0B0C0F)),
+                    .background(Color(0xD90B0C0F)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -232,21 +294,29 @@ fun PlayerScreen(
                 ) {
                     Text(msg, color = TunerColors.Ink, fontSize = 18.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OsdButton("Retry", Icons.Default.Refresh) { reloadNonce++ }
-                        OsdButton("Back", Icons.Default.Pause) { onClose() }
+                        OsdButton(
+                            label = "Retry",
+                            icon = Icons.Default.Refresh,
+                            modifier = Modifier.focusRequester(retryFocusRequester),
+                        ) { reloadNonce++ }
+                        OsdButton("Back", Icons.AutoMirrored.Filled.ArrowBack) { onClose() }
                     }
                 }
             }
         }
 
-        if (showOsd && errorMsg == null) {
+        AnimatedVisibility(
+            visible = showOsd && errorMsg == null,
+            enter = fadeIn() + slideInVertically { it / 3 },
+            exit = fadeOut() + slideOutVertically { it / 3 },
+            modifier = Modifier.align(Alignment.BottomStart),
+        ) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0xE60B0C0F))
+                            colors = listOf(Color.Transparent, Color(0xEC0B0C0F), Color(0xFA0B0C0F))
                         )
                     )
                     .padding(horizontal = 40.dp, vertical = 28.dp),
@@ -322,30 +392,52 @@ fun PlayerScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (hasQueue) {
+                        OsdButton("Prev", Icons.Default.SkipPrevious) {
+                            osdInteractionNonce++
+                            onZap(-1)
+                        }
+                    }
                     OsdButton(
                         label = if (isPlaying) "Pause" else "Play",
                         icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        modifier = Modifier.focusRequester(primaryOsdFocusRequester),
                     ) {
+                        osdInteractionNonce++
                         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                    }
+                    if (hasQueue) {
+                        OsdButton("Next", Icons.Default.SkipNext) {
+                            osdInteractionNonce++
+                            onZap(1)
+                        }
                     }
                     OsdButton(
                         label = if (request.item.isFavorite == 1) "Saved" else "Favorite",
                         icon = if (request.item.isFavorite == 1) Icons.Default.Star else Icons.Outlined.StarBorder,
                         selected = request.item.isFavorite == 1,
                     ) {
+                        osdInteractionNonce++
                         onToggleFavorite()
                     }
                     OsdButton("Reload", Icons.Default.Refresh) {
+                        osdInteractionNonce++
                         reloadNonce++
+                    }
+                    OsdButton("Exit", Icons.AutoMirrored.Filled.ArrowBack) {
+                        if (request.kind != "live" && positionMs > 3000L) {
+                            onReportProgress(positionMs / 1000.0, durationMs / 1000.0)
+                        }
+                        onClose()
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = if (request.kind == "live") "▲/▼ Zap channel · Back to exit" else "◀/▶ Seek 15s · Back to exit",
+                        text = if (request.kind == "live") "▼ Controls · ▲ Hide · Back Exit" else "▼ Controls · ◀/▶ ±15s · Back Exit",
                         color = TunerColors.InkMuted,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -356,16 +448,17 @@ fun PlayerScreen(
 @Composable
 private fun OsdButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .tvSelectable(selected = selected, radius = 8.dp, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 13.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(
             imageVector = icon,

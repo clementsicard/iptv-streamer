@@ -4,21 +4,83 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
+
+    <!-- Deep obsidian background with subtle card border -->
     <path
-        android:fillColor="#12141A"
+        android:fillColor="#0E1016"
         android:pathData="M0,0h320v180h-320z" />
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#E5A93C"
-        android:strokeWidth="6"
-        android:pathData="M96,46h128c6,0 10,4 10,10v64c0,6 -4,10 -10,10h-128c-6,0 -10,-4 -10,-10v-64c0,-6 4,-10 10,-10z" />
+        android:fillColor="#151924"
+        android:pathData="M0,0h320v90h-320z"
+        android:fillAlpha="0.45" />
+
+    <!-- Left Tuner Emblem -->
     <path
-        android:fillColor="#E5A93C"
-        android:pathData="M148,70L182,88L148,106Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#4DE5A93C"
+        android:strokeWidth="4"
+        android:pathData="M98,44a46,46 0 1,0 0,92a46,46 0 1,0 0,-92" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F7C85C"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:pathData="M62,64A46,46 0 0,1 98,44" />
+    <path
+        android:fillColor="#171B27"
+        android:strokeColor="#2E354A"
+        android:strokeWidth="2"
+        android:pathData="M98,56a34,34 0 1,0 0,68a34,34 0 1,0 0,-68" />
+    <path
+        android:fillColor="#EBB043"
+        android:pathData="M88,71L117,90L88,109Z" />
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M132,52a5,5 0 1,0 0,10a5,5 0 1,0 0,-10" />
+
+    <!-- Crisp geometric wordmark "TUNER" on the right -->
+    <!-- T -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#EEF0F4"
-        android:strokeWidth="6"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
-        android:pathData="M130,146h60" />
+        android:pathData="M164,74h22M175,74v32" />
+    <!-- U -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EEF0F4"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M196,74v21c0,6 4.5,11 10.5,11s10.5,-5 10.5,-11v-21" />
+    <!-- N -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EEF0F4"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M229,106v-32l19,32v-32" />
+    <!-- E -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EEF0F4"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M276,74h-16v32h16M260,90h13" />
+    <!-- R -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EBB043"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M288,106v-32h11c5,0 8.5,3 8.5,8s-3.5,8 -8.5,8h-11M299,90l9,16" />
+
+    <!-- Subtle amber underline bar -->
+    <path
+        android:fillColor="#E5A93C"
+        android:pathData="M164,120h44v3h-44z" />
 </vector>

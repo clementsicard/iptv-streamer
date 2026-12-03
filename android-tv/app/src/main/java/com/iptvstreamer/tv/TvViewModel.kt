@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iptvstreamer.tv.data.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +33,7 @@ data class TvUiState(
     val history: List<MediaItemDto> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+    val toastMessage: String? = null,
     val selectedSeries: SeriesDetailResponse? = null,
     val seriesLoading: Boolean = false,
     val playback: PlaybackRequest? = null,
@@ -41,6 +44,10 @@ data class TvUiState(
 class TvViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = ServerPrefs(application)
     val api = ApiClient(prefs.getServerUrl())
+
+    private var tabJob: Job? = null
+    private var itemsJob: Job? = null
+    private var toastJob: Job? = null
 
     private val _state = MutableStateFlow(
         TvUiState(
@@ -56,11 +63,20 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun showToast(message: String) {
+        toastJob?.cancel()
+        _state.update { it.copy(toastMessage = message) }
+        toastJob = viewModelScope.launch {
+            delay(2400)
+            _state.update { it.copy(toastMessage = null) }
+        }
+    }
+
     fun testAndSaveServer(rawUrl: String, onResult: (Result<HealthResponse>) -> Unit) {
         viewModelScope.launch {
             val normalized = ServerPrefs.normalizeUrl(rawUrl)
             if (normalized.isBlank()) {
-                onResult(Result.failure(IllegalArgumentException("Enter your homelab URL (e.g. http://100.x.y.z:8090)")))
+                onResult(Result.failure(IllegalArgumentException("Enter your homelab URL (e.g. http://192.168.1.37:8090)")))
                 return@launch
             }
             api.updateBaseUrl(normalized)
@@ -94,12 +110,19 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(tab: TvTab) {
+        if (_state.value.activeTab == tab && _state.value.selectedSeries == null) return
+        tabJob?.cancel()
+        itemsJob?.cancel()
         _state.update {
             it.copy(
                 activeTab = tab,
                 selectedCategoryId = "all",
                 searchQuery = "",
                 selectedSeries = null,
+                categories = emptyList(),
+                items = emptyList(),
+                totalItems = 0,
+                loading = tab != TvTab.SERVER,
                 error = null,
             )
         }
@@ -107,7 +130,8 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectCategory(categoryId: String) {
-        _state.update { it.copy(selectedCategoryId = categoryId) }
+        if (_state.value.selectedCategoryId == categoryId) return
+        _state.update { it.copy(selectedCategoryId = categoryId, items = emptyList(), loading = true) }
         loadItems()
     }
 
@@ -117,51 +141,63 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshTab(tab: TvTab) {
+        tabJob?.cancel()
         when (tab) {
             TvTab.LIVE, TvTab.VOD, TvTab.SERIES -> {
                 val kind = tab.kind ?: return
-                viewModelScope.launch {
+                tabJob = viewModelScope.launch {
                     _state.update { it.copy(loading = true, error = null) }
                     runCatching {
                         val cats = api.getCategories(kind)
                         val res = api.getItems(kind = kind, limit = 150, offset = 0)
                         Pair(cats, res)
                     }.onSuccess { (cats, res) ->
-                        _state.update {
-                            it.copy(
-                                categories = cats,
-                                items = res.items,
-                                totalItems = res.total,
-                                loading = false,
-                            )
+                        if (_state.value.activeTab == tab) {
+                            _state.update {
+                                it.copy(
+                                    categories = cats,
+                                    items = res.items,
+                                    totalItems = res.total,
+                                    loading = false,
+                                )
+                            }
                         }
                     }.onFailure { err ->
-                        _state.update { it.copy(loading = false, error = err.message) }
+                        if (_state.value.activeTab == tab) {
+                            _state.update { it.copy(loading = false, error = err.message) }
+                        }
                     }
                 }
             }
             TvTab.SAVED -> {
-                viewModelScope.launch {
+                tabJob = viewModelScope.launch {
                     _state.update { it.copy(loading = true, error = null) }
                     runCatching {
                         val hist = api.getHistory()
                         val favs = api.getFavorites()
                         Pair(hist, favs)
                     }.onSuccess { (hist, favs) ->
-                        _state.update { it.copy(history = hist, favorites = favs, loading = false) }
+                        if (_state.value.activeTab == TvTab.SAVED) {
+                            _state.update { it.copy(history = hist, favorites = favs, loading = false) }
+                        }
                     }.onFailure { err ->
-                        _state.update { it.copy(loading = false, error = err.message) }
+                        if (_state.value.activeTab == TvTab.SAVED) {
+                            _state.update { it.copy(loading = false, error = err.message) }
+                        }
                     }
                 }
             }
-            TvTab.SERVER -> Unit
+            TvTab.SERVER -> {
+                _state.update { it.copy(loading = false) }
+            }
         }
     }
 
     fun loadItems() {
         val tab = _state.value.activeTab
         val kind = tab.kind ?: return
-        viewModelScope.launch {
+        itemsJob?.cancel()
+        itemsJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching {
                 api.getItems(
@@ -172,9 +208,13 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                     offset = 0,
                 )
             }.onSuccess { res ->
-                _state.update { it.copy(items = res.items, totalItems = res.total, loading = false) }
+                if (_state.value.activeTab == tab) {
+                    _state.update { it.copy(items = res.items, totalItems = res.total, loading = false) }
+                }
             }.onFailure { err ->
-                _state.update { it.copy(loading = false, error = err.message) }
+                if (_state.value.activeTab == tab) {
+                    _state.update { it.copy(loading = false, error = err.message) }
+                }
             }
         }
     }
@@ -275,19 +315,35 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavorite(item: MediaItemDto) {
         viewModelScope.launch {
-            runCatching { api.toggleFavorite(item.kind, item.id) }.onSuccess { isFav ->
-                val v = if (isFav) 1 else 0
-                _state.update { st ->
-                    st.copy(
-                        items = st.items.map { if (it.kind == item.kind && it.id == item.id) it.copy(isFavorite = v) else it },
-                        playback = st.playback?.let { pb ->
-                            if (pb.item.kind == item.kind && pb.item.id == item.id) {
-                                pb.copy(item = pb.item.copy(isFavorite = v))
-                            } else pb
-                        },
+            runCatching { api.toggleFavorite(item.kind, item.id) }
+                .onSuccess { isFav ->
+                    val v = if (isFav) 1 else 0
+                    val updatedItem = item.copy(isFavorite = v)
+                    _state.update { st ->
+                        val nextFavs = if (isFav) {
+                            listOf(updatedItem) + st.favorites.filterNot { it.kind == item.kind && it.id == item.id }
+                        } else {
+                            st.favorites.filterNot { it.kind == item.kind && it.id == item.id }
+                        }
+                        st.copy(
+                            items = st.items.map { if (it.kind == item.kind && it.id == item.id) it.copy(isFavorite = v) else it },
+                            history = st.history.map { if (it.kind == item.kind && it.id == item.id) it.copy(isFavorite = v) else it },
+                            favorites = nextFavs,
+                            playback = st.playback?.let { pb ->
+                                if (pb.item.kind == item.kind && pb.item.id == item.id) {
+                                    pb.copy(item = pb.item.copy(isFavorite = v))
+                                } else pb
+                            },
+                        )
+                    }
+                    showToast(
+                        if (isFav) "★ Added ${item.name} to Favorites"
+                        else "Removed ${item.name} from Favorites"
                     )
                 }
-            }
+                .onFailure { err ->
+                    showToast("Favorite failed: ${err.message}")
+                }
         }
     }
 

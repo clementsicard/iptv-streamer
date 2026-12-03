@@ -72,9 +72,7 @@ export function App() {
     <div className="app-shell">
       <nav className="app-nav" aria-label="Primary navigation">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <Tv size={17} />
-          </span>
+          <img src="/icon.svg" alt="" className="brand-icon" width={32} height={32} />
           <div className="brand-text">
             <span className="brand-name">Tuner</span>
             <span className="brand-sub">{status?.profile.name || 'IPTV'}</span>
